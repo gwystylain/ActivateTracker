@@ -9,6 +9,7 @@ from .auth import csrf_ok, read_session
 from .config import AppConfig
 
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+CSRF_EXEMPT = {"/mcp"}
 
 _CSP = (
     "default-src 'self'; "
@@ -56,7 +57,10 @@ class CsrfMiddleware(BaseHTTPMiddleware):
         self.config = config
 
     async def dispatch(self, request: Request, call_next):
-        if request.method in SAFE_METHODS:
+        # /mcp is read-only and ignores the session, so a cookie riding along
+        # on a JSON-RPC POST has nothing to protect — and its JSON body would
+        # never carry a token, so checking it would only lock admins out.
+        if request.method in SAFE_METHODS or request.url.path in CSRF_EXEMPT:
             return await call_next(request)
 
         cookie = request.cookies.get(self.config.session.cookie_name)

@@ -147,7 +147,12 @@ async def public_refresh(request: Request, background: BackgroundTasks) -> JSONR
 
 @router.get("/api/chart-data")
 async def chart_data(request: Request) -> JSONResponse:
-    conn = request.app.state.db
+    return JSONResponse(chart_payload(request.app.state.db))
+
+
+def chart_payload(conn) -> dict[str, Any]:
+    """/api/chart-data's payload: each visible player's score history, one
+    point per play day on which either plotted metric moved."""
     rows = conn.execute(
         """
         SELECT p.handle           AS handle,
@@ -239,7 +244,7 @@ async def chart_data(request: Request) -> JSONResponse:
             }
         )
 
-    return JSONResponse({"players": payload})
+    return {"players": payload}
 
 
 @router.get("/games", response_class=HTMLResponse)
@@ -549,12 +554,16 @@ async def player_brief(request: Request, players: str = "", days: int = 30) -> J
     Answers `{"text": <Discord Markdown>, "players": [facts...]}` — the facts
     for a bot that would rather write its own, the text for one that wouldn't.
     """
-    cfg = request.app.state.config
-    conn = request.app.state.db
-    chosen = _resolve_players(conn, players)
-    if isinstance(chosen, JSONResponse):
-        return chosen
+    try:
+        payload = brief_payload(request.app.state.db, request.app.state.config, players, days)
+    except NotFound as e:
+        return JSONResponse(e.payload, status_code=404)
+    return JSONResponse(payload, headers={"Cache-Control": "no-store"})
 
+
+def brief_payload(conn, cfg, players: str = "", days: int = 30) -> dict[str, Any]:
+    """/api/brief's payload. Raises NotFound for a name it can't place."""
+    chosen = _resolve_players(conn, players)
     days = max(1, min(days, 365))
     # The venues' date, not the server's: by evening UTC is already tomorrow,
     # and every "days ago" would be one too many.
@@ -562,15 +571,12 @@ async def player_brief(request: Request, players: str = "", days: int = 30) -> J
     briefs = brief_mod.gather(
         conn, chosen, records=_build_records(conn), today=today, window_days=days
     )
-    return JSONResponse(
-        {
-            "as_of": today.isoformat(),
-            "window_days": days,
-            "text": brief_mod.render(briefs, window_days=days, today=today),
-            "players": [b.to_json() for b in briefs],
-        },
-        headers={"Cache-Control": "no-store"},
-    )
+    return {
+        "as_of": today.isoformat(),
+        "window_days": days,
+        "text": brief_mod.render(briefs, window_days=days, today=today),
+        "players": [b.to_json() for b in briefs],
+    }
 
 
 @router.get("/api/rankings")
@@ -589,22 +595,33 @@ async def gamemode_rankings(
     `/api/brief`; `location` narrows to one location by slug or id. Answers
     `{"text": <Discord Markdown>, "locations": [...]}`.
     """
-    cfg = request.app.state.config
-    conn = request.app.state.db
+    try:
+        payload = rankings_payload(
+            request.app.state.db, request.app.state.config,
+            room=room, game=game, players=players, location=location,
+        )
+    except NotFound as e:
+        return JSONResponse(e.payload, status_code=404)
+    return JSONResponse(payload, headers={"Cache-Control": "no-store"})
+
+
+def rankings_payload(
+    conn,
+    cfg,
+    *,
+    room: str = rankings_mod.DEFAULT_ROOM,
+    game: str = rankings_mod.DEFAULT_GAME,
+    players: str = "",
+    location: str = "",
+) -> dict[str, Any]:
+    """/api/rankings' payload. Raises NotFound for an unknown player or
+    location, or a gamemode no tracked location has."""
     chosen = _resolve_players(conn, players)
-    if isinstance(chosen, JSONResponse):
-        return chosen
     wanted = {r["id"] for r in chosen}
 
     locations = _tracked_locations(conn)
     if location:
-        key = location.strip().casefold()
-        locations = [
-            loc for loc in locations
-            if key in (str(loc["location_id"]), loc["slug"].casefold(), loc["name"].casefold())
-        ]
-        if not locations:
-            return JSONResponse({"error": "unknown location", "location": location}, status_code=404)
+        locations = [find_location(locations, location)]
 
     out: list[rankings_mod.LocationRanking] = []
     game_name: str | None = None
@@ -644,24 +661,39 @@ async def gamemode_rankings(
         )
 
     if game_name is None:
-        return JSONResponse(
-            {"error": "no such gamemode at any tracked location", "room": room, "game": game},
-            status_code=404,
+        raise NotFound(
+            {"error": "no such gamemode at any tracked location", "room": room, "game": game}
         )
     today = datetime.now(ZoneInfo(cfg.poll.timezone)).date()
-    return JSONResponse(
-        {
-            "as_of": today.isoformat(),
-            "room": room_name,
-            "game": game_name,
-            "text": rankings_mod.render(room_name, game_name, out, today=today),
-            "locations": [r.to_json() for r in out],
-        },
-        headers={"Cache-Control": "no-store"},
-    )
+    return {
+        "as_of": today.isoformat(),
+        "room": room_name,
+        "game": game_name,
+        "text": rankings_mod.render(room_name, game_name, out, today=today),
+        "locations": [r.to_json() for r in out],
+    }
 
 
-def _resolve_players(conn, players: str) -> list[Any] | JSONResponse:
+def find_location(locations: list[dict[str, Any]], location: str | int) -> dict[str, Any]:
+    """The tracked location `location` names by id, slug or name, ignoring
+    case. Raises NotFound."""
+    key = str(location).strip().casefold()
+    for loc in locations:
+        if key in (str(loc["location_id"]), loc["slug"].casefold(), loc["name"].casefold()):
+            return loc
+    raise NotFound({"error": "unknown location", "location": str(location)})
+
+
+class NotFound(Exception):
+    """A lookup named something that isn't there. `payload` is the 404 body:
+    the routes send it as JSON and the MCP tools report it as a tool error."""
+
+    def __init__(self, payload: dict[str, Any]):
+        super().__init__(payload.get("error", "not found"))
+        self.payload = payload
+
+
+def _resolve_players(conn, players: str) -> list[Any]:
     """The visible players a comma-separated `players` names, or all of them.
 
     Each name matches a display name, any one handle, or the id, ignoring case;
@@ -686,11 +718,11 @@ def _resolve_players(conn, players: str) -> list[Any] | JSONResponse:
     wanted = [t.strip() for t in players.split(",") if t.strip()]
     unknown = [t for t in wanted if t.casefold() not in index]
     if unknown:
-        return JSONResponse({"error": "unknown players", "unknown": unknown}, status_code=404)
+        raise NotFound({"error": "unknown players", "unknown": unknown})
     chosen = list({index[t.casefold()]["id"]: index[t.casefold()] for t in wanted}.values())
     chosen = chosen or rows
     if not chosen:
-        return JSONResponse({"error": "no players tracked"}, status_code=404)
+        raise NotFound({"error": "no players tracked"})
     return chosen
 
 
@@ -703,22 +735,25 @@ async def game_data(request: Request, location_id: int | None = None) -> JSONRes
     and re-rank Point Farmer without another round trip. Only changing the
     location refetches.
     """
-    conn = request.app.state.db
+    return JSONResponse(game_payload(request.app.state.db, location_id))
+
+
+def game_payload(conn, location_id: int | None = None) -> dict[str, Any]:
+    """/api/game-data's payload for one location, the first tracked one when
+    `location_id` is None."""
     locations = _tracked_locations(conn)
     if location_id is None:
         location_id = locations[0]["location_id"] if locations else None
     if location_id is None:
-        return JSONResponse(
-            {
-                "locations": [],
-                "location_id": None,
-                "catalog": None,
-                "players": [],
-                "rooms": [],
-                "top_scores": {},
-                "scores": {},
-            }
-        )
+        return {
+            "locations": [],
+            "location_id": None,
+            "catalog": None,
+            "players": [],
+            "rooms": [],
+            "top_scores": {},
+            "scores": {},
+        }
 
     rooms = _described(catalog_mod.rooms_for_location(conn, location_id))
     top_scores = catalog_mod.top_scores_for_location(conn, location_id)
@@ -744,20 +779,18 @@ async def game_data(request: Request, location_id: int | None = None) -> JSONRes
             }
         )
 
-    return JSONResponse(
-        {
-            "locations": locations,
-            "location_id": location_id,
-            "catalog": status,
-            "players": players,
-            "rooms": rooms,
-            "top_scores": {
-                str(game_id): {str(lvl): sc for lvl, sc in levels.items()}
-                for game_id, levels in top_scores.items()
-            },
-            "scores": scores,
-        }
-    )
+    return {
+        "locations": locations,
+        "location_id": location_id,
+        "catalog": status,
+        "players": players,
+        "rooms": rooms,
+        "top_scores": {
+            str(game_id): {str(lvl): sc for lvl, sc in levels.items()}
+            for game_id, levels in top_scores.items()
+        },
+        "scores": scores,
+    }
 
 
 # ---------- helpers ----------

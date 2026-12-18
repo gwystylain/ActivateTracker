@@ -14,7 +14,7 @@ from fastapi.templating import Jinja2Templates
 from . import busy
 from . import config as config_mod
 from . import db as db_mod
-from . import poller
+from . import mcp_server, poller
 from .routes import admin as admin_routes
 from .routes import auth_routes
 from .routes import public as public_routes
@@ -129,6 +129,7 @@ def create_app() -> FastAPI:
     app.include_router(public_routes.router)
     app.include_router(auth_routes.router)
     app.include_router(admin_routes.router)
+    app.include_router(mcp_server.router)
     return app
 
 

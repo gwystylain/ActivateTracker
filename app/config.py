@@ -207,6 +207,25 @@ class BookingsConfig(BaseModel):
         return v
 
 
+class McpConfig(BaseModel):
+    # A shared secret for /mcp. Unset, /mcp is open like /api/; set, every
+    # request must send "Authorization: Bearer <token>".
+    token: str | None = None
+
+    @field_validator("token")
+    @classmethod
+    def _check_token(cls, v: str | None) -> str | None:
+        if v is None or not v.strip():
+            return None
+        v = v.strip()
+        if len(v) < 32 or v.startswith("REPLACE_ME"):
+            raise ValueError(
+                "mcp.token must be at least 32 characters of random data, or left unset. "
+                "Generate with: python -c \"import secrets; print(secrets.token_urlsafe(32))\""
+            )
+        return v
+
+
 class ServerConfig(BaseModel):
     trusted_proxy_hops: int = 1
     forwarded_allow_ips: str = "*"
@@ -218,6 +237,7 @@ class AppConfig(BaseModel):
     poll: PollConfig = Field(default_factory=PollConfig)
     badges: BadgeConfig = Field(default_factory=BadgeConfig)
     bookings: BookingsConfig = Field(default_factory=BookingsConfig)
+    mcp: McpConfig = Field(default_factory=McpConfig)
     server: ServerConfig = Field(default_factory=ServerConfig)
 
 

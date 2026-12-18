@@ -135,6 +135,39 @@ and scoring well on them — with levels scored and records (`>=` the location's
 lacks the gamemode says so rather than being dropped. A gamemode found at no location is a 404.
 `text` is Discord Markdown under `DISCORD_LIMIT`, trimmed by whole lines from the bottom.
 
+### /mcp: the public site as read-only MCP tools
+`app/mcp_server.py` is a Model Context Protocol server over Streamable HTTP, written by hand
+rather than taken from the `mcp` SDK: current SDK releases need newer FastAPI, Starlette and
+Pydantic than this app pins, and a read-only tool server needs very little of the protocol.
+Stateless — every request is one `POST /mcp` answered with plain JSON; notifications get a
+202, `GET`/`DELETE` a 405 (no server stream, no session). `initialize` echoes any version in
+`PROTOCOL_VERSIONS` and otherwise offers the newest. Checked against the official Python
+client (SDK 2.3, protocol 2025-11-25).
+
+The tools are the pages reshaped for a model, built by the same functions the routes call —
+`public.chart_payload`, `game_payload`, `brief_payload`, `rankings_payload`, `_badge_payload`,
+`_build_player_summaries`, `_build_records` — so a tool can't disagree with the page. That is
+why those route bodies were pulled out into plain functions, and why lookups raise
+`public.NotFound` (the route sends its payload as a 404; a tool returns it as an `isError`
+result). Players are named as in `/api/brief`, locations as in `/api/rankings`
+(`public.find_location`). Hidden players stay hidden. Point Farmer and Never Scored, which
+`games.js` works out in the browser, are recomputed in `get_gamemode_progress` with the same
+median stand-in. No tool polls, refreshes or stars anything: the read-only annotation is a
+promise. Argument mistakes and unknown names come back as tool results with `isError`, not
+JSON-RPC errors, so the model sees them and can retry; only an unknown tool or method is a
+protocol error. `structuredContent` is the text parsed back, so tuples and int keys read the
+same in both.
+
+Open like `/api/` unless `mcp.token` is set; then a POST without `Authorization: Bearer
+<token>` gets a 401 (`_authorized`, constant-time compare). Bearer header only, never a query
+parameter, since proxies and access logs keep URLs. One shared token because the client is
+the group's Discord bot, not individual people; the 405s for GET/DELETE stay unauthenticated
+since they reveal nothing. Exempt from `CsrfMiddleware` (`security.CSRF_EXEMPT`): it ignores
+the session, and an admin's cookie riding on a JSON body would otherwise be refused for want
+of a form token. A new tool is a decorated function — the docstring is its
+description, the `properties` its schema, and `test_every_tool_is_listed_read_only_with_a_closed_schema`
+checks the schema names only parameters the function takes.
+
 ### CSRF via body-replay middleware
 `security.CsrfMiddleware._peek_form` reads the request body once, parses it manually, then
 replaces `request._receive` with a closure that hands the same bytes back. Necessary because

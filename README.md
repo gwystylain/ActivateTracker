@@ -94,6 +94,30 @@ The app expects to live behind a TLS-terminating reverse proxy:
   X-Content-Type-Options headers are emitted by the app itself.
 - `/robots.txt` denies all crawlers.
 
+## MCP server
+
+Everything the public pages show is also an MCP server at `/mcp` (Streamable
+HTTP, stateless, read-only). By default it is open to anyone with the URL, the
+same exposure as `/api/`. To close it, set a shared token in `config.yaml`:
+
+```yaml
+mcp:
+  token: "<python -c \"import secrets; print(secrets.token_urlsafe(32))\">"
+```
+
+Every request must then send `Authorization: Bearer <token>`; anything else gets
+a 401. For a bot on Claude's API, pass the token as the MCP server's
+`authorization_token`. From Claude Code:
+
+```bash
+claude mcp add --transport http activate https://<your-host>/mcp --header "Authorization: Bearer <token>"
+```
+
+It offers 15 tools: players, score history, records, the roast, the game
+catalog and rules, per-gamemode progress (Point Farmer included), rankings,
+badges (search, detail, standings, favorites, the planning export) and the busy
+forecast. `get_overview` is the place to start.
+
 ## Security notes
 
 - Admin login: bcrypt-hashed password, signed session cookie (HttpOnly,
@@ -151,6 +175,7 @@ app/
 ├── roller.py          the booking checkout's client (ROLLER)
 ├── auth.py            bcrypt, signed sessions, login throttling
 ├── security.py        CSRF + security headers middleware
+├── mcp_server.py      /mcp: the public data as MCP tools
 ├── routes/            public, auth_routes, admin
 ├── templates/         Jinja2: base, index, login, admin
 ├── static/            CSS, vendored Chart.js, app.js
