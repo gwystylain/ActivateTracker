@@ -49,7 +49,7 @@ async def index(request: Request):
         {
             "request": request,
             "players": summaries,
-            "records": _build_records(conn),
+            "records": _records_by_location(_build_records(conn)),
             "today": today.isoformat(),
             "logged_in": session is not None,
             "csrf_token": csrf_token_for(session),
@@ -1139,6 +1139,29 @@ def _build_records(conn) -> list[dict[str, Any]]:
         # Grouped by location, biggest holdings first within each.
         player["rows"].sort(key=lambda r: (r["location"], -r["held"], r["room"], r["game"]))
     return out
+
+
+def _records_by_location(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """`_build_records`' output turned inside out, for the dashboard's card:
+    locations by name, each with the players holding something there and their
+    totals *at that location*. Player and row order carry over."""
+    by_location: dict[str, dict[str, Any]] = {}
+    for player in records:
+        for row in player["rows"]:
+            loc = by_location.setdefault(
+                row["location"], {"location": row["location"], "total": 0, "players": {}}
+            )
+            here = loc["players"].setdefault(
+                player["id"],
+                {"display_name": player["display_name"], "total": 0, "rows": []},
+            )
+            here["rows"].append(row)
+            here["total"] += row["held"]
+            loc["total"] += row["held"]
+    return [
+        {**loc, "players": list(loc["players"].values())}
+        for _, loc in sorted(by_location.items())
+    ]
 
 
 def _record_dates(

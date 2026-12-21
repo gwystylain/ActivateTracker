@@ -7,6 +7,7 @@ from app import db as db_mod
 from app.routes.public import (
     _build_player_summaries,
     _build_records,
+    _records_by_location,
     _favorite_groups,
     badge_data,
     badge_export,
@@ -441,6 +442,28 @@ def test_records_span_locations_and_use_the_newest_snapshot(tmp_path):
         ("Langley", [1]),
     ]
     assert player["total"] == 3
+
+
+def test_records_by_location_totals_each_player_per_location(tmp_path):
+    conn = _conn(tmp_path)
+    ed = _seed_player(conn)
+    sam = _seed_player(conn, handle="hoopsfan")
+    _seed_catalog(conn, location_id=72)
+    _seed_catalog(conn, location_id=38)
+    level_1 = {"gameId": 1003, "levelId": 0, "highScore": 2062}
+    level_2 = {"gameId": 1003, "levelId": 1, "highScore": 3046}
+    _snap_scores(conn, ed, 72, "2026-08-01T00:00:00", [level_1])
+    _snap_scores(conn, ed, 38, "2026-08-01T00:00:00", [level_1, level_2])
+    _snap_scores(conn, sam, 38, "2026-08-01T00:00:00", [level_2])
+
+    assert [
+        (loc["location"], loc["total"], [(p["display_name"], p["total"]) for p in loc["players"]])
+        for loc in _records_by_location(_build_records(conn))
+    ] == [
+        ("Coquitlam", 3, [("gmebagholder", 2), ("hoopsfan", 1)]),
+        ("Langley", 1, [("gmebagholder", 1)]),
+    ]
+    assert _records_by_location([]) == []
 
 
 def test_records_date_the_snapshot_that_first_showed_the_score(tmp_path):

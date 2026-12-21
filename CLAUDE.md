@@ -815,8 +815,9 @@ board reads high until the next room walk.
 That rule is implemented twice and both must move together. `public._build_records` is the
 authority for the **dashboard's Records held card**: server-rendered like the rest of `/`, it
 walks *every* tracked location (skipping ones with no catalog, where there are no top scores to
-hold) and emits per-player rows carrying the location name — which is why that card has a Location
-column and the `/games` cards don't. `games.js:holdsTop` is the same predicate client-side, and
+hold) and emits per-player rows carrying the location name. `_records_by_location` regroups those
+for the card, which shows one `<details>` per location, collapsed by default, with each player's
+count there in its summary; the brief and `/mcp` read the per-player shape. `games.js:holdsTop` is the same predicate client-side, and
 only feeds the crowned cells in the level breakdown plus the crown count on each collapsed
 gamemode row.
 

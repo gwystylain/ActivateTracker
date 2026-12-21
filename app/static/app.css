@@ -221,6 +221,12 @@ table.unscored td.count.full strong { color: var(--accent); }
 /* ---- top scores held: the dashboard's Records held table, and the crowned
        cells the /games breakdown marks for the same levels ---- */
 table.records td.count { font-variant-numeric: tabular-nums; }
+/* One per location, collapsed until asked for; the summary carries the counts. */
+details.records-loc { margin: 10px 0; padding: 10px 14px; border: 1px solid var(--border); border-radius: 4px; }
+details.records-loc > summary { cursor: pointer; }
+details.records-loc > summary > h3 { display: inline-block; margin: 0 8px 0 4px; }
+details.records-loc > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+details.records-loc > .table-wrap { margin-top: 10px; }
 .level-chip.record {
     color: var(--gold); background: rgba(227, 179, 65, 0.12);
     border-color: rgba(227, 179, 65, 0.45);
