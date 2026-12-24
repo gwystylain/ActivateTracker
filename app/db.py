@@ -36,8 +36,9 @@ CREATE TABLE IF NOT EXISTS score_snapshots (
     yearly_score    INTEGER NOT NULL,
     player_rank     INTEGER,   -- playerLocation.playerRank, the page's "RANK"
     -- playerLocation.standing — what the page calls "PLAYER POSITION" (once
-    -- "Your Leaderboard Position"). This is the one the dashboard shows.
+    -- "Your Leaderboard Position"). The dashboard's all-time position.
     leaderboard_position INTEGER,
+    -- playerLocation.yearlyRank: the dashboard's position this year.
     yearly_rank     INTEGER,
     stars           INTEGER,
     coins           INTEGER,

@@ -241,15 +241,20 @@ the `SCHEMA` entry (that's why `location_games` / `location_top_scores` / `locat
 `location_badges` have no `_migrate` clause). Existing deployments' SQLite at `/data/tracker.db` survives container
 rebuilds via the compose volume.
 
-### Three rank-shaped numbers; the dashboard shows the one the page names
-The data carries three, and they are *different numbers* — mixing them up is the easiest
-mistake here, so all three are parsed and named after what they are:
+### Four rank-shaped numbers; the dashboard shows the two leaderboard places
+The data carries four, and they are *different numbers* — mixing them up is the easiest
+mistake here, so all four are parsed and named after what they are:
 
 - `standing` (from `/api/player/<h>/location/<id>`) → `ScrapeResult.standing` →
   `score_snapshots.leaderboard_position`. The page states it outright as `PLAYER POSITION`
-  (the old page said `Your Leaderboard Position: #138`). **This is what the dashboard's
-  Leaderboard position column shows.** Per location — one live pull read 16 at coquitlam and
+  (the old page said `Your Leaderboard Position: #138`). **This is the dashboard's
+  Leaderboard position (all time) column.** Per location — one live pull read 16 at coquitlam and
   508 at langley for the same handle.
+- `yearlyRank` (same endpoint) → `ScrapeResult.yearly_rank` → `score_snapshots.yearly_rank`: the
+  place by `yearlyScore`, **the Leaderboard position (this year) column**. The page doesn't show
+  it, but it is the `rank` on the location's public `/api/location/<id>/yearly-leaders`, as
+  `standing` is on `/leaderboard` (checked live, December 2026). It can be *worse* than the
+  all-time place, for somebody whose points are mostly from earlier years.
 - `playerRank` (same endpoint) → `ScrapeResult.location_player_rank` →
   `score_snapshots.player_rank`. The page's `RANK 47`, drawn with a bar reading
   `14,912/25,000` — the page works both out from `totalScore` in steps of 25,000, and the
@@ -259,10 +264,18 @@ mistake here, so all three are parsed and named after what they are:
 - `rank` from `/api/player/<h>` → `ScrapeResult.profile_rank`. A property of the profile, not
   of any location: the endpoint takes no location at all. Parsed, not persisted.
 
+**A rank with no points behind it is noise.** The site ranks scoreless players too — a location
+the player has never visited answered `standing: 331971, yearlyRank: 1` — so `parse_player_location`
+drops `standing` when `totalScore` is 0 and `yearlyRank` when `yearlyScore` is 0. Otherwise every
+player could read #1 on January 1, and a multi-handle player's idle profile would win the min in
+`combine_results`. `_build_player_summaries` applies the same rule to rows stored before that, and
+shows no this-year place from a snapshot polled in an earlier year.
+
 None of these is computed from the others by us. The headline row shows the best
-(lowest) `leaderboard_position` across the player's locations, the same rule as the headline
+(lowest) of each leaderboard place across the player's locations (the two may come from different
+ones), the same rule as the headline
 discount and levels beat — a pick among values the site reported, not a blend. NULL means "not
-observed" (a snapshot predating the column) and renders as an em dash; there is no fallback to a
+observed" (a snapshot predating the column) or not ranked, and renders as an em dash; there is no fallback to a
 different field. `combine_results` takes the best `standing` across a multi-handle player's
 profiles, which likewise picks between two queried numbers.
 

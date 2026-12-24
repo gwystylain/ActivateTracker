@@ -50,7 +50,6 @@ async def index(request: Request):
             "request": request,
             "players": summaries,
             "records": _records_by_location(_build_records(conn)),
-            "today": today.isoformat(),
             "logged_in": session is not None,
             "csrf_token": csrf_token_for(session),
             "history_years": [today.year - i for i in range(4)],
@@ -1275,8 +1274,9 @@ def _build_player_summaries(conn, *, today: date) -> list[dict[str, Any]]:
         latest_snap: dict[int, Any] = {}
         for r in conn.execute(
             """
-            SELECT location_id, polled_at, leaderboard_position, levels_beat,
-                   level_count, coins
+            SELECT location_id, polled_at, total_score, yearly_score,
+                   leaderboard_position, yearly_rank, levels_beat, level_count,
+                   coins
             FROM score_snapshots
             WHERE player_id = ?
             ORDER BY location_id, polled_at
@@ -1318,7 +1318,18 @@ def _build_player_summaries(conn, *, today: date) -> list[dict[str, Any]]:
                     else None,
                     "visits_last_30_days": ls.visits_last_30_days,
                     "visits_ytd": ls.visits_ytd,
-                    "position": snap["leaderboard_position"] if snap else None,
+                    # A rank with no points behind it is the site's filler
+                    # (it can even read 1). The scraper drops those now; rows
+                    # stored before that still carry them.
+                    "position": snap["leaderboard_position"]
+                    if snap and snap["total_score"]
+                    else None,
+                    # Last year's snapshot can't speak for this year.
+                    "position_ytd": snap["yearly_rank"]
+                    if snap
+                    and snap["yearly_score"]
+                    and snap["polled_at"][:4] == str(today.year)
+                    else None,
                     "levels_beat": snap["levels_beat"] if snap else None,
                     "level_count": snap["level_count"] if snap else None,
                 }
@@ -1326,12 +1337,15 @@ def _build_player_summaries(conn, *, today: date) -> list[dict[str, Any]]:
         # Highest discount first, then alphabetical; headline discount is the best.
         locations.sort(key=lambda l: (-l["discount_pct"], l["name"]))
         discount_pct = max((l["discount_pct"] for l in locations), default=0)
-        # Headline leaderboard position is the best (lowest) across locations
-        # and headline levels beat is the highest, carrying that location's
+        # Each headline leaderboard position is the best (lowest) across locations
+        # — the two may come from different ones — and headline levels beat is the highest, carrying that location's
         # level total with it. Both pick one location's *queried* value; neither
         # blends locations into a number the site never reported.
         positions = [l["position"] for l in locations if l["position"] is not None]
         best_position = min(positions) if positions else None
+        positions_ytd = [
+            l["position_ytd"] for l in locations if l["position_ytd"] is not None
+        ]
         beat_locs = [l for l in locations if l["levels_beat"] is not None]
         top_beat = max(beat_locs, key=lambda l: l["levels_beat"], default=None)
         # Coins belong to the Activate account, not to a location — every
@@ -1347,6 +1361,7 @@ def _build_player_summaries(conn, *, today: date) -> list[dict[str, Any]]:
                 "discount_pct": discount_pct,
                 "locations": locations,
                 "position": best_position,
+                "position_ytd": min(positions_ytd) if positions_ytd else None,
                 "levels_beat": top_beat["levels_beat"] if top_beat else None,
                 "level_count": top_beat["level_count"] if top_beat else None,
                 "badges_earned": badge_counts.get(p["id"], {}).get("earned"),

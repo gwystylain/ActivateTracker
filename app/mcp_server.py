@@ -370,8 +370,9 @@ def get_player_summaries(ctx: _Context, players: Any = None) -> dict[str, Any]:
       is the best location's.
     - visits_last_30_days / visits_ytd / visits_by_year: unique days played. Visits
       are inferred from score increases, since Activate publishes no visit log.
-    - position: the leaderboard position Activate shows at a location (lower is
-      better); the headline is the best across locations. None = never observed.
+    - position / position_ytd: the place on a location's all-time leaderboard, and
+      on its leaderboard for this calendar year (lower is better); each headline is
+      the best across locations. None = never observed, or no points to rank.
     - levels_beat / level_count: levels with any score, out of the location's total
       (which includes competitive games' single levels, as Activate's page does).
     - badges_earned / badges_possible and coins belong to the Activate account, so

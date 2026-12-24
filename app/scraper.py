@@ -80,10 +80,14 @@ class ScrapeResult:
     # works out as totalScore // 25000 and draws with a bar to the next one.
     # Also not the leaderboard position.
     location_player_rank: int | None
+    # `playerLocation.yearlyRank` — the player's place on the location's yearly
+    # leaderboard (/api/location/<id>/yearly-leaders), by yearlyScore. None
+    # when yearlyScore is 0: see parse_player_location.
     yearly_rank: int | None
     # `playerLocation.standing` — what the page renders as "PLAYER POSITION"
-    # (formerly "Your Leaderboard Position: #138"). Per location: on one live
-    # pull coquitlam read 138 and langley 321 for the same handle.
+    # (formerly "Your Leaderboard Position: #138"), the all-time leaderboard.
+    # Per location: on one live pull coquitlam read 138 and langley 321 for the
+    # same handle. None when totalScore is 0.
     standing: int | None
     total_score: int
     yearly_score: int
@@ -193,6 +197,12 @@ def parse_player_location(
         if isinstance(s, dict)
     ]
 
+    # The site ranks players with no points too, and the number means nothing:
+    # one location answers yearlyRank 1 for a yearlyScore of 0. Dropped here, so
+    # that a multi-handle player's idle profile can't win combine_results' min.
+    total_score = int(payload.get("totalScore") or 0)
+    yearly_score = int(payload.get("yearlyScore") or 0)
+
     return ScrapeResult(
         handle=handle,
         location_id=location_id,
@@ -201,10 +211,10 @@ def parse_player_location(
         stars=_int_or_none(profile.get("stars")),
         coins=_int_or_none(profile.get("coins")),
         location_player_rank=_int_or_none(payload.get("playerRank")),
-        yearly_rank=_int_or_none(payload.get("yearlyRank")),
-        standing=_int_or_none(payload.get("standing")),
-        total_score=int(payload.get("totalScore") or 0),
-        yearly_score=int(payload.get("yearlyScore") or 0),
+        yearly_rank=_int_or_none(payload.get("yearlyRank")) if yearly_score else None,
+        standing=_int_or_none(payload.get("standing")) if total_score else None,
+        total_score=total_score,
+        yearly_score=yearly_score,
         scores=clean_scores,
         levels_beat=sum(1 for s in clean_scores if s["highScore"] > 0),
         level_count=level_count,
@@ -666,8 +676,8 @@ def combine_results(results: list[ScrapeResult]) -> ScrapeResult:
     at that player's best score on the /games page. `levels_beat` counts the
     merged entries, so a level both profiles cleared is still one level beaten.
 
-    Every rank-shaped field — `standing` (the displayed leaderboard position),
-    `location_player_rank`, `profile_rank` — takes the best (lowest) across the
+    Every rank-shaped field — `standing` and `yearly_rank` (the two displayed
+    leaderboard positions), `location_player_rank`, `profile_rank` — takes the best (lowest) across the
     handles. Each candidate is a number one of the player's own profiles
     reported; the combine picks among them and never averages or otherwise
     invents one.

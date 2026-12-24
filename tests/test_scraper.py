@@ -97,6 +97,22 @@ def test_levels_beat_ignores_zero_scores():
     assert r.level_count == 12
 
 
+def test_a_rank_with_no_points_behind_it_is_dropped():
+    """The site ranks scoreless players too: one location really answered
+    standing 331971, yearlyRank 1 for a player who has never been there."""
+    def parse(total, yearly):
+        r = parse_player_location(
+            {"locationId": 5, "totalScore": total, "yearlyScore": yearly,
+             "standing": 331971, "yearlyRank": 1, "scores": []},
+            handle="x", location_id=5,
+        )
+        return r.standing, r.yearly_rank
+
+    assert parse(0, 0) == (None, None)
+    assert parse(100, 0) == (331971, None)
+    assert parse(100, 100) == (331971, 1)
+
+
 def test_a_payload_for_another_location_is_refused():
     with pytest.raises(ScrapeError, match="location"):
         parse_player_location(

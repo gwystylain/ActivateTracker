@@ -36,15 +36,16 @@ def _seed_player(conn, handle="gmebagholder") -> int:
     return pid
 
 
-def _snap(conn, pid, loc, polled_at, *, position, beat, count=470, total=1000, coins=None):
+def _snap(conn, pid, loc, polled_at, *, position, beat, count=470, total=1000, coins=None,
+          yearly=0, yearly_rank=None):
     """`position` is playerLocation.standing — the page's "PLAYER POSITION",
     not its "RANK" (playerRank, which the dashboard doesn't show)."""
     conn.execute(
         "INSERT INTO score_snapshots (player_id, location_id, polled_at, total_score,"
-        " yearly_score, leaderboard_position, levels_beat, level_count, coins,"
-        " raw_scores_json)"
-        " VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, '[]')",
-        (pid, loc, polled_at, total, position, beat, count, coins),
+        " yearly_score, leaderboard_position, yearly_rank, levels_beat, level_count,"
+        " coins, raw_scores_json)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]')",
+        (pid, loc, polled_at, total, yearly, position, yearly_rank, beat, count, coins),
     )
 
 
@@ -68,6 +69,43 @@ def test_summary_surfaces_best_position_and_top_levels_beat(tmp_path):
     assert by_name["Coquitlam"]["position"] == 138
     assert by_name["Coquitlam"]["levels_beat"] == 25
     assert by_name["Coquitlam"]["level_count"] == 300
+
+
+def test_summary_gives_this_year_s_position_beside_the_all_time_one(tmp_path):
+    """Each headline is its own best, so the two can name different locations."""
+    conn = _conn(tmp_path)
+    pid = _seed_player(conn)
+    _snap(conn, pid, 72, "2026-08-01T00:00:00", position=46, beat=1, yearly=600, yearly_rank=3)
+    _snap(conn, pid, 38, "2026-08-01T00:00:00", position=7, beat=1, yearly=900, yearly_rank=61)
+
+    (p,) = _build_player_summaries(conn, today=TODAY)
+    assert (p["position"], p["position_ytd"]) == (7, 3)
+    assert {loc["name"]: (loc["position"], loc["position_ytd"]) for loc in p["locations"]} == {
+        "Langley": (46, 3),
+        "Coquitlam": (7, 61),
+    }
+
+
+def test_summary_drops_a_position_with_no_points_behind_it(tmp_path):
+    """The site ranks scoreless players too, sometimes first."""
+    conn = _conn(tmp_path)
+    pid = _seed_player(conn)
+    _snap(conn, pid, 72, "2026-08-01T00:00:00", position=46, beat=1, yearly=0, yearly_rank=1)
+    _snap(conn, pid, 38, "2026-08-01T00:00:00", position=1, beat=0, total=0, yearly_rank=1)
+
+    (p,) = _build_player_summaries(conn, today=TODAY)
+    assert (p["position"], p["position_ytd"]) == (46, None)
+
+
+def test_summary_does_not_carry_last_year_s_position_into_january(tmp_path):
+    conn = _conn(tmp_path)
+    pid = _seed_player(conn)
+    _snap(conn, pid, 72, "2026-12-31T11:00:00", position=46, beat=1, yearly=600, yearly_rank=61)
+
+    (p,) = _build_player_summaries(conn, today=date(2026, 12, 31))
+    assert p["position_ytd"] == 61
+    (p,) = _build_player_summaries(conn, today=date(2027, 1, 1))
+    assert (p["position"], p["position_ytd"]) == (46, None)
 
 
 def test_summary_position_is_none_when_never_observed(tmp_path):

@@ -41,7 +41,8 @@
                 <th>Discount</th>
                 <th>Visits in last 30 days</th>
                 <th>Visits this year</th>
-                <th>Leaderboard position</th>
+                <th>Leaderboard position (all time)</th>
+                <th>Leaderboard position (this year)</th>
                 <th>Levels beat</th>
                 <th>Badges</th>
                 <th>Coins</th>
@@ -61,6 +62,7 @@
                 <td>{{ p.visits_last_30_days }}</td>
                 <td>{{ p.visits_ytd }}</td>
                 <td>{% if p.position is none %}&mdash;{% else %}#{{ p.position }}{% endif %}</td>
+                <td>{% if p.position_ytd is none %}&mdash;{% else %}#{{ p.position_ytd }}{% endif %}</td>
                 <td>
                     {%- if p.levels_beat is none %}&mdash;
                     {%- else %}{{ p.levels_beat }}{% if p.level_count %} <span class="muted small">/ {{ p.level_count }}</span>{% endif %}
@@ -83,6 +85,7 @@
                 <td>{{ loc.visits_last_30_days }}</td>
                 <td>{{ loc.visits_ytd }}</td>
                 <td>{% if loc.position is none %}&mdash;{% else %}#{{ loc.position }}{% endif %}</td>
+                <td>{% if loc.position_ytd is none %}&mdash;{% else %}#{{ loc.position_ytd }}{% endif %}</td>
                 <td>
                     {%- if loc.levels_beat is none %}&mdash;
                     {%- else %}{{ loc.levels_beat }}{% if loc.level_count %} <span class="muted small">/ {{ loc.level_count }}</span>{% endif %}
@@ -99,7 +102,6 @@
         </tbody>
     </table>
     </div>
-    <p class="muted small">As of {{ today }} (UTC). Click a player to see a per-location breakdown. Discount stamp cards are per location, based on visits to that location in the last 30 days: 1 visit = 10% off, 2 = 15%, 3 = 20%, 4 or more = 25%. Leaderboard position is the number Activate states on that location's page as &ldquo;Player Position&rdquo;. A player's headline discount is their best location, their headline leaderboard position is their best (lowest) location, and headline levels beat is their highest location. Badges and coins are the exception: they belong to the player's account rather than to a location, so each is one number for the player and the per-location rows leave them blank &mdash; see <a href="/badges">Badges</a>.</p>
 </section>
 {% endif %}
 
@@ -148,15 +150,6 @@
             </div>
         </details>
         {% endfor %}
-        <p class="muted small">
-            Level numbers are the site's own. A record means the player's best equals that
-            location's top score &mdash; an exact tie counts, and so does a score that beat the
-            board since the last room walk. The <a href="/games">Games</a> page marks the same
-            levels with a crown in its per-level breakdown. Hover a level number for
-            the day the record was set &mdash; the day of play, one behind the poll that
-            first saw the score. A record already standing at the player's first poll
-            says so instead: it was set before tracking began, and there is no date to give.
-        </p>
     </details>
 </section>
 {% endif %}
