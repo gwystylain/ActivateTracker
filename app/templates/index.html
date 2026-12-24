@@ -36,44 +36,47 @@
     <table class="data player-summary">
         <thead>
             <tr>
-                <th>Player</th>
-                <th>Days since last visit</th>
-                <th>Discount</th>
-                <th>Visits in last 30 days</th>
-                <th>Visits this year</th>
-                <th>Leaderboard position (all time)</th>
-                <th>Leaderboard position (this year)</th>
-                <th>Levels beat</th>
-                <th>Badges</th>
-                <th>Coins</th>
+                {# app.js turns these into sort buttons; data-first is the way the
+                   first click points, best first. The player row's cells carry
+                   the value in data-sort, empty where there is none. #}
+                <th data-key="name" data-first="asc">Player</th>
+                <th data-key="since" data-first="asc">Days since last visit</th>
+                <th data-key="discount" data-first="desc">Discount</th>
+                <th data-key="visits30" data-first="desc">Visits in last 30 days</th>
+                <th data-key="visits" data-first="desc">Visits this year</th>
+                <th data-key="position" data-first="asc">Leaderboard position (all time)</th>
+                <th data-key="positionYtd" data-first="asc">Leaderboard position (this year)</th>
+                <th data-key="levels" data-first="desc">Levels beat</th>
+                <th data-key="badges" data-first="desc">Badges</th>
+                <th data-key="coins" data-first="desc">Coins</th>
             </tr>
         </thead>
         <tbody>
             {% for p in players %}
             <tr class="player-row" data-player="{{ p.id }}" role="button" tabindex="0" aria-expanded="false">
-                <td>
+                <td data-sort="{{ p.display_name }}">
                     <span class="toggle" aria-hidden="true">&#9656;</span>
                     {{ p.display_name }}{% if p.handle != p.display_name %} <span class="muted small">({{ p.handle }})</span>{% endif %}
                 </td>
-                <td>
+                <td data-sort="{{ p.days_since_last_visit if p.days_since_last_visit is not none else '' }}">
                     {% if p.days_since_last_visit is none %}&mdash;{% else %}{{ p.days_since_last_visit }}{% endif %}
                 </td>
-                <td>{{ p.discount_pct }}%</td>
-                <td>{{ p.visits_last_30_days }}</td>
-                <td>{{ p.visits_ytd }}</td>
-                <td>{% if p.position is none %}&mdash;{% else %}#{{ p.position }}{% endif %}</td>
-                <td>{% if p.position_ytd is none %}&mdash;{% else %}#{{ p.position_ytd }}{% endif %}</td>
-                <td>
+                <td data-sort="{{ p.discount_pct }}">{{ p.discount_pct }}%</td>
+                <td data-sort="{{ p.visits_last_30_days }}">{{ p.visits_last_30_days }}</td>
+                <td data-sort="{{ p.visits_ytd }}">{{ p.visits_ytd }}</td>
+                <td data-sort="{{ p.position if p.position is not none else '' }}">{% if p.position is none %}&mdash;{% else %}#{{ p.position }}{% endif %}</td>
+                <td data-sort="{{ p.position_ytd if p.position_ytd is not none else '' }}">{% if p.position_ytd is none %}&mdash;{% else %}#{{ p.position_ytd }}{% endif %}</td>
+                <td data-sort="{{ p.levels_beat if p.levels_beat is not none else '' }}">
                     {%- if p.levels_beat is none %}&mdash;
                     {%- else %}{{ p.levels_beat }}{% if p.level_count %} <span class="muted small">/ {{ p.level_count }}</span>{% endif %}
                     {%- endif %}
                 </td>
-                <td>
+                <td data-sort="{{ p.badges_earned if p.badges_earned is not none else '' }}">
                     {%- if p.badges_earned is none %}&mdash;
                     {%- else %}<a href="/badges">{{ p.badges_earned }}</a>{% if p.badges_possible %} <span class="muted small">/ {{ p.badges_possible }}</span>{% endif %}
                     {%- endif %}
                 </td>
-                <td>{% if p.coins is none %}&mdash;{% else %}{{ "{:,}".format(p.coins) }}{% endif %}</td>
+                <td data-sort="{{ p.coins if p.coins is not none else '' }}">{% if p.coins is none %}&mdash;{% else %}{{ "{:,}".format(p.coins) }}{% endif %}</td>
             </tr>
             {% for loc in p.locations %}
             <tr class="loc-row" data-player="{{ p.id }}">

@@ -297,6 +297,12 @@ Coins, like stars and profile rank, are the account's: every location's snapshot
 carries the same figure. The dashboard's Coins column therefore shows the newest snapshot's value
 on the headline row only and leaves the per-location rows blank, the same treatment badges get.
 
+Clicking a Player summary header sorts by it. The table is server-rendered, so `app.js` only
+reorders rows (location rows travel with their player), reading each player cell's `data-sort`;
+a new column needs a `data-key`/`data-first` on its `th` and a `data-sort` on its cell, empty
+where there is no value, which sorts last in both directions. The choice persists in
+`localStorage` under `atrk.summarySort`, since Refresh scores ends in a reload.
+
 ### /games: per-level breakdown and Point Farmer
 Terminology differs from the site's. What the UI calls a **Game** is the site's *room* (Hoops);
 what it calls a **gamemode** is the site's *game* (`games[].id`, e.g. 1003 "Barrage"); a

@@ -106,6 +106,89 @@
     });
 })();
 
+// Click a Player summary header to sort by it, again to reverse. The rows are
+// server-rendered, so this only reorders them; each player's location rows
+// travel with the player.
+(function () {
+    const table = document.querySelector('table.player-summary');
+    if (!table) return;
+    const STORAGE_KEY = 'atrk.summarySort';
+    const body = table.tBodies[0];
+    const heads = [...table.querySelectorAll('th[data-key]')];
+    // In the server's order, which is what equal values fall back to.
+    const players = [...body.querySelectorAll('tr.player-row')].map(row => ({
+        row,
+        locs: [...body.querySelectorAll('tr.loc-row[data-player="' + row.dataset.player + '"]')],
+    }));
+
+    // null is "no value here" and sinks to the bottom whichever way the column
+    // points, as on /badges.
+    function valueOf(row, col) {
+        const raw = row.cells[col].dataset.sort;
+        if (raw === '') return null;
+        return heads[col].dataset.key === 'name' ? raw : Number(raw);
+    }
+
+    function compare(a, b) {
+        return typeof a === 'string'
+            ? a.localeCompare(b, undefined, { sensitivity: 'base' })
+            : a - b;
+    }
+
+    function apply(sort) {
+        const col = heads.findIndex(th => th.dataset.key === sort.key);
+        const sorted = [...players].sort((a, b) => {
+            const av = valueOf(a.row, col);
+            const bv = valueOf(b.row, col);
+            if (av === null || bv === null) return (av === null) - (bv === null);
+            return sort.dir * compare(av, bv);
+        });
+        body.append(...sorted.flatMap(p => [p.row, ...p.locs]));
+        heads.forEach((th, i) => {
+            const active = i === col;
+            th.classList.toggle('sorted', active);
+            th.setAttribute('aria-sort', !active ? 'none' : sort.dir === 1 ? 'ascending' : 'descending');
+            th.querySelector('.sort-arrow').textContent = !active ? '' : sort.dir === 1 ? '▲' : '▼';
+        });
+    }
+
+    let sort = null;
+    heads.forEach(th => {
+        const label = document.createElement('span');
+        label.textContent = th.textContent;
+        const arrow = document.createElement('span');
+        arrow.className = 'sort-arrow';
+        arrow.setAttribute('aria-hidden', 'true');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'sort-btn';
+        btn.append(label, arrow);
+        btn.addEventListener('click', () => {
+            const key = th.dataset.key;
+            sort = sort && sort.key === key
+                ? { key, dir: -sort.dir }
+                : { key, dir: th.dataset.first === 'desc' ? -1 : 1 };
+            apply(sort);
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(sort));
+            } catch (e) { /* storage unavailable: the sort just won't survive a reload */ }
+        });
+        th.classList.add('sortable');
+        th.setAttribute('aria-sort', 'none');
+        th.replaceChildren(btn);
+    });
+
+    // Kept across reloads because Refresh scores ends in one.
+    try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        if (saved && (saved.dir === 1 || saved.dir === -1)
+                && heads.some(th => th.dataset.key === saved.key)) {
+            sort = { key: saved.key, dir: saved.dir };
+            apply(sort);
+        }
+    } catch (e) { /* storage unavailable or not ours: keep the server's order */ }
+})();
+
 (async function () {
     const canvas = document.getElementById('scoresChart');
     if (!canvas || typeof Chart === 'undefined') return;
