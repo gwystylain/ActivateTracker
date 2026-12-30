@@ -7,11 +7,13 @@ from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pytest
+from fastapi import BackgroundTasks
 
 from app import busy
 from app import db as db_mod
 from app.busy import FloorReading
 from app.config import BookingsConfig, BookingVenue
+from app.routes import public
 from app.routes.public import busy_forecast
 
 TZ = ZoneInfo("America/Vancouver")
@@ -258,6 +260,59 @@ async def test_forecast_route_refuses_an_unknown_venue(tmp_path):
 
     resp = await busy_forecast(request, venue="langley")
     assert json.loads(resp.body)["days"] == []
+
+
+def _refresh_request(conn, **cfg):
+    return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(
+        db=conn, config=SimpleNamespace(bookings=BookingsConfig(**{"enabled": True, **cfg})),
+    )))
+
+
+async def test_refresh_starts_a_booking_poll_then_holds_the_cooldown(tmp_path, monkeypatch):
+    monkeypatch.setattr(public, "_busy_requested_at", None)
+    conn = _conn(tmp_path)
+    calls = []
+
+    async def fake_poll(conn, cfg):
+        calls.append(cfg)
+    monkeypatch.setattr(busy, "poll_bookings", fake_poll)
+
+    tasks = BackgroundTasks()
+    resp = await public.busy_refresh(_refresh_request(conn), tasks)
+    assert resp.status_code == 202
+    await tasks()
+    assert len(calls) == 1
+
+    again = await public.busy_refresh(_refresh_request(conn), BackgroundTasks())
+    body = json.loads(again.body)
+    assert again.status_code == 429
+    assert 590 < body["cooldown_remaining"] <= 600
+    assert again.headers["Retry-After"] == str(body["cooldown_remaining"])
+    # That poll read nothing, so the page may not claim an update.
+    assert body["last_label"] is None
+
+
+def test_refresh_cooldown_counts_from_the_last_read_and_runs_out(tmp_path, monkeypatch):
+    monkeypatch.setattr(public, "_busy_requested_at", None)
+    conn = _conn(tmp_path)
+    at = _local(2026, 11, 10, 12)
+    _read(conn, _local(2026, 11, 12, 18), 5, at=at)
+
+    def state(minutes):
+        return public._busy_refresh_state(
+            _refresh_request(conn), now=_utc(at) + timedelta(minutes=minutes))
+
+    assert state(4)["cooldown_remaining"] == 360
+    assert state(4)["last_label"] == "today at 12:00 pm"
+    assert state(10)["cooldown_remaining"] == 0
+
+
+async def test_refresh_never_polls_while_bookings_are_off(tmp_path, monkeypatch):
+    monkeypatch.setattr(public, "_busy_requested_at", None)
+    tasks = BackgroundTasks()
+    resp = await public.busy_refresh(_refresh_request(_conn(tmp_path), enabled=False), tasks)
+    assert resp.status_code == 404
+    assert tasks.tasks == []
 
 
 def test_bookings_are_off_unless_turned_on():

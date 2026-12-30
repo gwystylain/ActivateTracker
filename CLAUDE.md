@@ -342,7 +342,15 @@ one instant can't both pass), and `MAX(score_snapshots.polled_at)` — the last 
 survives a restart. A refused press gets a 429 with `Retry-After`. Logged-in callers' CSRF token
 is checked by `CsrfMiddleware`, so the page's fetch sends it urlencoded; an anonymous cross-site
 POST can at worst spend the cooldown, which anyone could do anyway. There are no admin refresh
-buttons any more — bookings poll on their own schedule.
+buttons any more.
+
+`/busy` has the same button for the booking poll (`POST /busy/refresh`,
+`/api/busy-refresh-status`, `bookings.manual_cooldown_seconds`, 600). One script, `refresh.js`,
+drives both through the box's data attributes. The booking cooldown is separate from the scores'
+and counts from the later of the last press and `MAX(booking_polls.polled_at)`, so the hourly poll
+holds it too. "Updated" there is the last successful read, never the press: a poll that got
+nothing must not make old numbers look new. With `bookings.enabled` off there is no button and
+the POST is a 404.
 
 
 ### The catalog validates itself against /games

@@ -139,6 +139,16 @@ FetchDay = Callable[[BookingVenue, date], Awaitable[list[FloorReading]]]
 _poll_lock = asyncio.Lock()
 
 
+def poll_running() -> bool:
+    return _poll_lock.locked()
+
+
+def last_read(conn: sqlite3.Connection) -> datetime | None:
+    """When any venue's bookings were last successfully read."""
+    row = conn.execute("SELECT MAX(polled_at) AS t FROM booking_polls").fetchone()
+    return _parse_utc(row["t"]) if row["t"] else None
+
+
 async def poll_bookings(
     conn: sqlite3.Connection,
     cfg: BookingsConfig,

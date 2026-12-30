@@ -71,6 +71,7 @@ bookings:
   # bookings land the same day, and the forecast only learns how late a session
   # fills if a poll lands shortly before it starts.
   schedule: "5 0-6,16-23 * * *"
+  manual_cooldown_seconds: 600   # shortest gap between presses of /busy's Refresh button
   spacing_seconds: [1.0, 3.0]    # min/max delay between requests
 
 mcp:

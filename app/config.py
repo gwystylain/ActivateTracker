@@ -178,6 +178,8 @@ class BookingsConfig(BaseModel):
     # lands shortly before it starts. UTC, like poll.schedule: 16:05 to 06:05
     # UTC is 08:05 to 22:05 Pacific in winter, 09:05 to 23:05 in summer.
     schedule: str = "5 0-6,16-23 * * *"
+    # Shortest gap between refreshes started from /busy's public button.
+    manual_cooldown_seconds: int = 600
     spacing_seconds: tuple[float, float] = (1.0, 3.0)
 
     @field_validator("timezone")

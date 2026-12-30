@@ -362,7 +362,71 @@ async def busy_page(request: Request):
             "enabled": cfg.bookings.enabled,
             "logged_in": session is not None,
             "csrf_token": csrf_token_for(session),
+            "refresh": _busy_refresh_state(request),
         },
+    )
+
+
+#: When /busy's button last started a poll; see `_refresh_requested_at`.
+_busy_requested_at: datetime | None = None
+
+
+def _busy_refresh_state(request: Request, now: datetime | None = None) -> dict[str, Any]:
+    """The booking poll's counterpart of `_refresh_state`.
+
+    The label is the last *successful* read, not the last press, so a poll
+    that got nothing doesn't claim the numbers are newer than they are. The
+    cooldown counts from whichever is later.
+    """
+    cfg = request.app.state.config.bookings
+    now = now or datetime.now(timezone.utc)
+    read = busy_mod.last_read(request.app.state.db)
+    last = max((t for t in (read, _busy_requested_at) if t), default=None)
+    remaining = 0
+    if last is not None:
+        remaining = max(0, int(cfg.manual_cooldown_seconds - (now - last).total_seconds()))
+    return {
+        "running": busy_mod.poll_running(),
+        "cooldown_remaining": remaining,
+        "last_label": _when_label(read, now, ZoneInfo(cfg.timezone)) if read else None,
+    }
+
+
+@router.get("/api/busy-refresh-status")
+async def busy_refresh_status(request: Request) -> JSONResponse:
+    return JSONResponse(_busy_refresh_state(request), headers={"Cache-Control": "no-store"})
+
+
+@router.post("/busy/refresh")
+async def busy_refresh(request: Request, background: BackgroundTasks) -> JSONResponse:
+    """Read every venue's bookings now, from /busy's button. Open to anyone,
+    on the same terms as `public_refresh` but with a cooldown of its own: the
+    two polls read different hosts. Refused while bookings.enabled is off,
+    since nothing may reach the booking host until that says so."""
+    global _busy_requested_at
+    cfg = request.app.state.config.bookings
+    conn = request.app.state.db
+    if not cfg.enabled:
+        return JSONResponse({"error": "booking polling is off"}, status_code=404)
+    state = _busy_refresh_state(request)
+    if state["running"] or state["cooldown_remaining"] > 0:
+        return JSONResponse(
+            {**state, "started": False},
+            status_code=429,
+            headers={"Retry-After": str(max(state["cooldown_remaining"], 1))},
+        )
+
+    _busy_requested_at = datetime.now(timezone.utc)
+
+    async def run():
+        try:
+            await busy_mod.poll_bookings(conn, cfg)
+        except Exception:
+            log.exception("manual booking poll failed")
+
+    background.add_task(run)
+    return JSONResponse(
+        {**_busy_refresh_state(request), "running": True, "started": True}, status_code=202
     )
 
 

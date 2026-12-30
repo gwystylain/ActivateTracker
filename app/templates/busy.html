@@ -4,6 +4,15 @@
 <section class="card">
     <div class="card-header">
         <h1>When should I go?</h1>
+        {% if enabled %}
+        <div class="refresh-box" id="refreshBox" data-csrf="{{ csrf_token }}"
+             data-url="/busy/refresh" data-status-url="/api/busy-refresh-status" data-fetching="Fetching bookings"
+             data-cooldown="{{ refresh.cooldown_remaining }}"
+             data-running="{{ 1 if refresh.running else 0 }}">
+            <button type="button" id="refreshBtn">Refresh bookings</button>
+            <span class="muted small" id="refreshStatus" role="status" aria-live="polite">{% if refresh.last_label %}Updated {{ refresh.last_label }}{% endif %}</span>
+        </div>
+        {% endif %}
     </div>
 
     <div class="filters">
@@ -50,5 +59,6 @@
 <div id="busyTip" class="mode-tip busy-tip" role="tooltip" hidden></div>
 {% endblock %}
 {% block scripts %}
+<script src="/static/refresh.js?v={{ static_v('refresh.js') }}" defer></script>
 <script src="/static/busy.js?v={{ static_v('busy.js') }}" defer></script>
 {% endblock %}

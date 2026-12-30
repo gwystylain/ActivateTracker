@@ -11,6 +11,7 @@
                 <button type="button" data-metric="total" aria-pressed="false">All locations</button>
             </div>
             <div class="refresh-box" id="refreshBox" data-csrf="{{ csrf_token }}"
+                 data-url="/refresh" data-status-url="/api/refresh-status" data-fetching="Fetching scores"
                  data-cooldown="{{ refresh.cooldown_remaining }}"
                  data-running="{{ 1 if refresh.running else 0 }}">
                 <button type="button" id="refreshBtn">Refresh scores</button>
@@ -161,6 +162,7 @@
 {% block scripts %}
 {% if players %}
 <script src="/static/chart.umd.min.js"></script>
+<script src="/static/refresh.js?v={{ static_v('refresh.js') }}" defer></script>
 <script src="/static/app.js?v={{ static_v('app.js') }}"></script>
 {% endif %}
 {% endblock %}
